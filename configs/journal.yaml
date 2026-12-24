@@ -1,0 +1,68 @@
+track: journal
+
+seeds: [42, 101, 202, 303, 404]
+
+models:
+  - resnet50
+  - densenet121
+  - convnext_tiny
+  - swin_tiny
+
+training:
+  preprocessing_variants: ["standard", "clahe"]
+  loss_type: "bce"
+
+xai:
+  seeds: [42, 101, 202]
+  methods:
+    - gradcam
+    - gradcam_pp
+    - scorecam
+    - integrated_gradients
+    - layercam
+    - xgradcam
+    - random
+  deletion_steps: 20
+  deletion_baseline: "blur"
+  stability_sigmas: [0.02, 0.05, 0.10]
+  stability_trials: 3
+  run_adebayo_sanity: true
+  run_bbox_localization: true
+
+calibration:
+  methods:
+    - uncalibrated
+    - temperature_scaling
+    - platt_scaling
+    - vector_scaling
+    - isotonic
+  run_mc_dropout: true
+  mc_dropout_passes: 20
+  run_deep_ensemble: true
+  run_group_calibration: true
+
+shift:
+  run_kermany_external: true
+  corruptions:
+    - name: gaussian_noise
+      severities: [1, 3, 5]
+    - name: gaussian_blur
+      severities: [1, 3, 5]
+    - name: brightness_shift
+      severities: [1, 3, 5]
+    - name: contrast_shift
+      severities: [1, 3, 5]
+    - name: jpeg_compression
+      severities: [1, 3, 5]
+    - name: resolution_drop
+      severities: [1, 3, 5]
+  run_synthetic_tag_injection: true
+  run_hard_negative_other_findings: true
+
+subgroups:
+  dimensions: ["sex", "age_group", "sex_x_age"]
+  intersectional: true
+
+stats:
+  multiple_testing_correction: true
+  correction_method: "holm"

@@ -1,0 +1,46 @@
+project:
+  name: chest_xray_trust_benchmark
+  root_dir: .
+  output_dir: outputs
+
+data:
+  nih_kaggle_dataset: nih-chest-xrays/data
+  kermany_kaggle_dataset: paultimothymooney/chest-xray-pneumonia
+  raw_dir: data/raw
+  processed_dir: data/processed
+  image_size: 224
+  clahe_clip_limit: 2.0
+  # Patient-level split ratios for NIH main dataset
+  split_ratios:
+    train: 0.70
+    val: 0.15
+    test: 0.15
+  # Balanced patient-level subsampling for Colab feasibility (set null for full NIH)
+  nih_max_positive_patients: 1000
+  nih_negative_to_positive_ratio: 2.0
+  kermany_max_test_images: 1500
+  dedup_phash_threshold: 4
+  num_workers: 2
+
+training:
+  epochs: 12
+  batch_size: 32
+  lr: 1.0e-4
+  weight_decay: 1.0e-4
+  patience: 4
+  amp: true
+  use_pos_weight: true
+  dropout_rate: 0.2
+
+evaluation:
+  bootstrap_samples: 1000
+  confidence_level: 0.95
+  ece_bins: 15
+  border_fraction: 0.10
+  xai_eval_samples: 150
+  deferral_rates: [0.0, 0.05, 0.10, 0.15, 0.20, 0.25, 0.30, 0.40, 0.50]
+  age_bins:
+    - [0, 18, "0-17"]
+    - [18, 40, "18-39"]
+    - [40, 60, "40-59"]
+    - [60, 120, "60+"]

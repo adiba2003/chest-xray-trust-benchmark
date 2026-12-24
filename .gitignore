@@ -1,0 +1,39 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.venv/
+venv/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Datasets, credentials & generated outputs
+data/
+outputs/
+*.pt
+*.pth
+*.ckpt
+*.pkl
+*.pickle
+*.csv
+*.zip
+kaggle.json
+
+# LaTeX build artifacts (keep .tex, .bib, paper/Towards_Trustworthy_Chest_XRay_AI.pdf & paper/figures/*.pdf)
+paper/*.aux
+paper/*.bbl
+paper/*.blg
+paper/*.fdb_latexmk
+paper/*.fls
+paper/*.log
+paper/*.out
+paper/*.synctex.gz
+paper/*.toc
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini

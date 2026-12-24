@@ -1,0 +1,291 @@
+\documentclass[conference]{IEEEtran}
+
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{multirow}
+\usepackage{float}
+\usepackage{placeins}
+\usepackage{microtype}
+\usepackage{hyperref}
+\usepackage{url}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=blue,
+    citecolor=blue,
+    urlcolor=blue
+}
+\def\UrlBreaks{\do\/\do-\do_}
+\pagestyle{plain}
+\raggedbottom
+
+\begin{document}
+
+\title{Towards Trustworthy Chest X-Ray AI: A Benchmark of Explanation Faithfulness, Calibration and Subgroup Fairness under Distribution Shift}
+
+\author{
+\IEEEauthorblockN{Syeda Adiba Noshin$^{*}$, Tanvir Ahmed Sifat$^{\dagger}$, A.F.M. Nafi$^{\ddagger}$, and Proshanta Saha$^{\S}$}
+\IEEEauthorblockA{Department of Computer Science and Engineering\\
+Bangladesh University of Business and Technology (BUBT), Dhaka, Bangladesh\\
+$^{*}$adibanoshin01@gmail.com,\quad $^{\dagger}$tanvirnr01@gmail.com\\
+$^{\ddagger}$22235103049@cse.bubt.edu.bd,\quad $^{\S}$proshantasaha777@gmail.com}
+}
+
+\maketitle
+\thispagestyle{plain}
+
+\begin{abstract}
+Clinical adoption of automated chest radiograph screening requires verified trustworthiness across four coupled axes: predictive discrimination, explanation faithfulness, probability calibration, and demographic or domain robustness. In this study, we present a reproducible multi-architecture benchmark evaluating canonical convolutional networks (\texttt{ResNet50}, \texttt{DenseNet121}), modern depthwise ConvNets (\texttt{ConvNeXt-Tiny}), and hierarchical Vision Transformers (\texttt{Swin-Tiny}) across five random seeds and two preprocessing pipelines (standard vs.\ CLAHE), yielding 40 trained models under strict zero-leakage patient-level splits on NIH ChestX-ray14 ($12{,}639$ deduplicated images; $2{,}947$ patients) with external evaluation on Kermany pediatric radiographs ($1{,}486$ images). Across 1{,}000 patient-clustered bootstrap resamples, five-seed \texttt{DenseNet121} and \texttt{Swin-Tiny} ensembles achieve $0.7499$ and $0.7482$ test AUROC (single-model bootstrap means $0.7103$ and $0.7098$), outperforming \texttt{ResNet50} ($0.6810$) and \texttt{ConvNeXt-Tiny} ($0.6176$). Using \texttt{Grad-CAM}, \texttt{Grad-CAM++}, \texttt{Integrated Gradients}, \texttt{LayerCAM}, \texttt{XGrad-CAM}, and a random control paired with Adebayo cascading parameter randomization and border-shortcut audits, a Friedman omnibus test confirms significant faithfulness differences across explainers ($\chi^2 = 35.01$, $p = 1.498\times 10^{-6}$). Furthermore, post-hoc calibration (Temperature, Platt, Vector, Isotonic, and Group-wise Temperature Scaling) reduces Expected Calibration Error (ECE) down to $0.0099$--$0.0207$, while uncovering three critical clinical risks: fixed-$0.5$ threshold collapse after prevalence recalibration, intersectional underdiagnosis reaching $\mathrm{FNR}=0.7500$ in young male patients (\texttt{M\_0-17}), and severe cross-dataset ECE degradation on pediatric scans ($0.0328 \rightarrow 0.2707$ for \texttt{DenseNet121}).
+\end{abstract}
+
+\begin{IEEEkeywords}
+Trustworthy Medical AI, Chest X-Ray Screening, Explainable Artificial Intelligence, Uncertainty Calibration, Intersectional Fairness, Distribution Shift.
+\end{IEEEkeywords}
+
+\section{Introduction}
+Automated pneumonia detection from chest radiographs has achieved strong retrospective discrimination using deep neural networks~\cite{wang2017chestx,rajpurkar2017chexnet}, yet benchmark accuracy alone does not ensure safe clinical triage. In real radiology workflows, clinicians rely simultaneously on calibrated risk probabilities to support selective referral and visually faithful saliency maps to verify that predictions reflect thoracic pathology rather than spurious radiographic artifacts~\cite{degrave2021ai}.
+
+Prior evaluations frequently suffer from three methodological limitations. First, many studies benchmark only a single convolutional family or a single random seed, masking training instability and architectural variance between classical CNNs~\cite{he2016resnet,huang2017densenet}, modern ConvNets~\cite{liu2022convnet}, and Vision Transformers~\cite{liu2021swin}. Second, qualitative saliency overlays are often presented without quantitative faithfulness metrics (deletion/insertion curves~\cite{petsiuk2018rise}), noise perturbation stability, border-shortcut quantification, or Adebayo parameter randomization sanity checks~\cite{adebayo2018sanity}. Third, model calibration~\cite{guo2017calibration}, demographic underdiagnosis~\cite{seyyed2021underdiagnosis}, and synthetic or cross-hospital domain shifts~\cite{hendrycks2019robustness,kermany2018identifying} are rarely audited jointly under a unified statistical protocol.
+
+To bridge these gaps, we design and execute an end-to-end reproducibility-first Chest X-Ray Trustworthiness Benchmark with five core contributions:
+\begin{enumerate}
+    \item Multi-Architecture, Multi-Seed Training with Zero Patient Leakage: We apply exact MD5 and perceptual hash (\texttt{pHash}) deduplication alongside stratified patient-level splitting, training 40 models spanning four backbones (\texttt{ResNet50}, \texttt{DenseNet121}, \texttt{ConvNeXt-Tiny}, \texttt{Swin-Tiny}), five seeds ($\{42,101,202,303,404\}$), and both standard and CLAHE preprocessing.
+    \item Quantitative XAI Faithfulness, Sanity, and Shortcut Auditing: We evaluate \texttt{Grad-CAM}~\cite{selvaraju2017gradcam}, \texttt{Grad-CAM++}~\cite{chattopadhay2018gradcampp}, \texttt{Integrated Gradients}~\cite{sundararajan2017ig}, \texttt{LayerCAM}~\cite{jiang2021layercam}, and \texttt{XGrad-CAM}~\cite{fu2020xgradcam} against random saliency controls via Deletion/Insertion AUC, MoRF--LeRF gaps, perturbation stability, border attribution share, border-occlusion sensitivity, NIH bounding-box localization, and Adebayo cascading randomization~\cite{adebayo2018sanity}.
+    \item Post-Hoc Calibration, Ensembles, and Selective Deferral: We benchmark uncalibrated outputs against Temperature Scaling, Platt Scaling~\cite{platt1999probabilistic}, Vector Scaling, Isotonic Regression, Group-wise Temperature Scaling, Monte Carlo Dropout~\cite{gal2016dropout}, and 5-seed Deep Ensembles~\cite{lakshminarayanan2017ensembles} using ECE, Adaptive Calibration Error (ACE)~\cite{nixon2019calibration}, Brier score, and selective risk--coverage curves.
+    \item Intersectional Fairness and Distribution Shift Stress Testing: We quantify $\text{Sex} \times \text{Age}$ disparities alongside external pediatric shift (NIH $\rightarrow$ Kermany), hard-negative non-pneumonia thoracic pathologies, and multi-severity synthetic image corruptions.
+    \item Non-Parametric Statistical Rigor and Automated Reporting: We report patient-clustered bootstrap 95\% confidence intervals ($1{,}000$ resamples), Friedman omnibus tests, Holm--Bonferroni-adjusted Wilcoxon signed-rank tests, and reproducible \LaTeX{} and 300-DPI figure exports.
+\end{enumerate}
+
+\section{Literature Review}
+
+\subsection{Deep Architectures for Chest Radiography}
+ChestX-ray14 established large-scale weakly supervised thoracic pathology classification using deep CNNs~\cite{wang2017chestx}, while CheXNet popularized 121-layer DenseNets for pneumonia screening~\cite{rajpurkar2017chexnet,huang2017densenet} alongside residual networks~\cite{he2016resnet}. Recent vision backbones introduce distinct inductive biases: \texttt{ConvNeXt} modernizes pure depthwise convolutions with larger kernels and inverted bottlenecks~\cite{liu2022convnet}, whereas \texttt{Swin Transformer} models multi-scale context through shifted-window self-attention~\cite{liu2021swin}. Despite widespread adoption, comparative trustworthiness across these architectural paradigms on identical patient-isolated splits remains under-explored.
+
+\subsection{Visual Explanation Methods and Sanity Auditing}
+Post-hoc saliency techniques include gradient-weighted class activation maps (\texttt{Grad-CAM})~\cite{selvaraju2017gradcam}, second-order spatial weighting (\texttt{Grad-CAM++})~\cite{chattopadhay2018gradcampp}, hierarchical multi-layer fusion (\texttt{LayerCAM})~\cite{jiang2021layercam}, axiomatically normalized conservation/sensitivity weighting (\texttt{XGrad-CAM})~\cite{fu2020xgradcam}, score-weighted perturbations (\texttt{Score-CAM})~\cite{wang2020scorecam}, and path-integrated input gradients (\texttt{Integrated Gradients})~\cite{sundararajan2017ig}. Critically, Adebayo et al.~\cite{adebayo2018sanity} demonstrated that visually plausible saliency maps can be invariant to learned network weights, while Petsiuk et al.~\cite{petsiuk2018rise} introduced incremental pixel insertion and deletion to measure causal faithfulness. In thoracic radiography, DeGrave et al.~\cite{degrave2021ai} further revealed that high-performing models frequently exploit hospital-specific border markers and acquisition shortcuts rather than pulmonary pathology.
+
+\subsection{Calibration, Uncertainty, Fairness, and Shift}
+Modern over-parameterized networks exhibit systematic miscalibration~\cite{guo2017calibration}, motivating post-hoc recalibration via Platt scaling~\cite{platt1999probabilistic}, isotonic regression, vector scaling, and single-parameter temperature scaling, evaluated using ECE and Adaptive Calibration Error (ACE)~\cite{nixon2019calibration}. Epistemic uncertainty estimators such as Monte Carlo Dropout~\cite{gal2016dropout} and Deep Ensembles~\cite{lakshminarayanan2017ensembles} further support selective deferral of uncertain cases to human radiologists. Simultaneously, Seyyed-Kalantari et al.~\cite{seyyed2021underdiagnosis} exposed systematically elevated false-negative rates (underdiagnosis) in underserved intersectional subgroups ($\text{Sex} \times \text{Age}$), and Hendrycks and Dietterich~\cite{hendrycks2019robustness} formalized corruption stress testing across blur, noise, contrast, and resolution degradation. Our framework unifies all of these dimensions in a single automated auditing pipeline.
+
+\section{Methodology}
+
+\subsection{Datasets, Hygiene, and Zero-Leakage Patient Splits}
+Two public chest X-ray cohorts are ingested automatically via \texttt{kagglehub}:
+\begin{itemize}
+    \item NIH ChestX-ray14~\cite{wang2017chestx}: Sampled at the patient level up to $1{,}000$ pneumonia-positive patients at a $2{:}1$ negative-to-positive ratio ($12{,}997$ initial scans), yielding $12{,}639$ unique scans after removing $358$ perceptual near-duplicates (\texttt{pHash} Hamming distance $\le 4$). Stratified patient-level partitioning produces $9{,}033$ training ($2{,}062$ patients), $1{,}760$ validation ($442$ patients), and $1{,}846$ test images ($443$ patients) with verified zero patient overlap. Additional non-pneumonia abnormal NIH scans serve as hard-negative stressors.
+    \item Kermany Pediatric Pneumonia~\cite{kermany2018identifying}: A sample of $1{,}500$ external radiographs is audited via MD5 and \texttt{pHash} deduplication (removing $4$ exact and $10$ near-duplicates), retaining $1{,}486$ clean external test images for cross-dataset generalization analysis.
+\end{itemize}
+All clean images are resized and cached at $256\times 256$ PNG resolution for deterministic I/O. During training, inputs undergo $224\times 224$ resizing, random horizontal flipping, mild rotation ($\pm 7^\circ$), color jittering, and ImageNet normalization under two preprocessing variants: \texttt{standard} RGB and Contrast Limited Adaptive Histogram Equalization (\texttt{clahe}, clip limit $2.0$).
+
+\subsection{Backbone Architectures and Training Protocol}
+Using \texttt{timm}, four heterogeneous backbones are wrapped with a dropout layer ($p=0.2$) and a single-logit binary linear head: \texttt{ResNet50}, \texttt{DenseNet121}, \texttt{ConvNeXt-Tiny}, and \texttt{Swin-Tiny} (\texttt{swin\_tiny\_patch4\_window7\_224}). Each backbone is trained across five seeds ($\{42,101,202,303,404\}$) and both preprocessing variants ($40$ runs total) on NVIDIA Tesla T4 GPUs with mixed precision (\texttt{torch.amp}). Models minimize class-weighted binary cross-entropy loss (\texttt{BCEWithLogitsLoss} with positive-class weighting) using \texttt{AdamW} (backbone $\mathrm{lr}=10^{-4}$, classifier head $\mathrm{lr}=5\times 10^{-4}$, weight decay $10^{-4}$), cosine annealing over $12$ epochs, gradient norm clipping ($1.0$), and early stopping (patience $4$) on validation AUROC.
+
+\subsection{Calibration, Uncertainty, and Selective Deferral}
+To prevent test-set leakage, all post-hoc calibrators are fitted exclusively on validation logits: \texttt{uncalibrated} sigmoid, \texttt{temperature\_scaling}, \texttt{platt\_scaling}, \texttt{vector\_scaling}, \texttt{isotonic} regression, and sex-stratified \texttt{group\_temp\_scaling}. Calibration error is quantified via 15-bin ECE, ACE, Maximum Calibration Error (MCE), Brier score, and NLL. Epistemic uncertainty is further estimated via $5$-pass Monte Carlo Dropout and $5$-seed Deep Ensemble logit averaging/variance, with selective prediction evaluated across rejection rates $[0.0, 0.5]$ via Area Under the Risk--Coverage curve (AURC).
+
+\subsection{Explainability, Sanity Checks, and Shortcut Audits}
+On the primary seed ($42$, standard preprocessing) across all four architectures, six explanation configurations are audited on $30$ test images: \texttt{Grad-CAM}, \texttt{Grad-CAM++}, \texttt{Integrated Gradients} ($25$ Riemann steps), \texttt{LayerCAM}, \texttt{XGrad-CAM}, and a smoothed \texttt{random} saliency control (omitting computationally prohibitive \texttt{Score-CAM} for T4 tractability). Transformer CAM targets reshape token sequences from Swin's final layer norm into 2D spatial grids. Each map is scored on:
+\begin{enumerate}
+    \item Causal Faithfulness~\cite{petsiuk2018rise}: $10$-step Gaussian-blurred Deletion AUC ($\downarrow$), Insertion AUC ($\uparrow$), and $\text{MoRF--LeRF}$ deletion gap ($\uparrow$).
+    \item Perturbation Stability: Spearman rank correlation ($\rho$), SSIM, and top-20\% IoU under additive Gaussian noise ($\sigma=0.05$).
+    \item Shortcut \& Localization Metrics: Outer $10\%$ border attribution share, border-occlusion $|\Delta \mathrm{logit}|$, NIH \texttt{BBox\_List\_2017} Pointing Game hit rate, and Adebayo cascading weight randomization across up to four network stages ($25$ images)~\cite{adebayo2018sanity}.
+\end{enumerate}
+
+\subsection{Intersectional Fairness, Domain Shift, and Statistical Tests}
+Fairness is audited across marginal sex (\texttt{F}, \texttt{M}), age brackets (\texttt{0-17}, \texttt{18-39}, \texttt{40-59}, \texttt{60+}), and eight intersectional $\text{Sex} \times \text{Age}$ groups using AUROC, underdiagnosis rate (FNR), and ECE. Shift robustness evaluates NIH in-domain, Kermany pediatric external shift, hard-negative non-pneumonia NIH scans, and four synthetic corruptions (\texttt{contrast\_shift}, \texttt{gaussian\_blur}, \texttt{gaussian\_noise}, \texttt{resolution\_drop}) at severities $\{1, 5\}$. Uncertainty intervals use $1{,}000$ patient-clustered bootstrap resamples; XAI methods are compared via the paired Friedman omnibus test and Holm--Bonferroni-corrected Wilcoxon signed-rank tests.
+
+\section{Results and Discussion}
+
+\subsection{Overall Classification and Calibration Performance}
+Across all $40$ trained runs, Table~\ref{tab:cls_cal_summary} summarizes patient-clustered bootstrap confidence intervals alongside key calibration strategies on standard and CLAHE inputs. Among single-seed checkpoints, \texttt{DenseNet121} ($0.7103$, 95\% CI $[0.6744, 0.7453]$) and \texttt{Swin-Tiny} ($0.7098$, $[0.6738, 0.7450]$) achieve virtually identical top discrimination, with \texttt{Swin-Tiny} yielding the highest mean sensitivity ($0.5146$) and lowest FNR ($0.4854$). Five-seed \texttt{Deep Ensembles} improve AUROC consistently across every family, peaking at $0.7499$ for \texttt{DenseNet121} and $0.7482$ for \texttt{Swin-Tiny}. In contrast, \texttt{ConvNeXt-Tiny} underperforms ($0.6176$ overall; $0.6599$ ensemble), particularly under CLAHE ($0.6100$ vs.\ $0.6535$ standard), whereas \texttt{Swin-Tiny} and \texttt{ResNet50} slightly benefit from CLAHE ($0.7172$ and $0.6918$ vs.\ $0.7100$ and $0.6872$).
+
+\begin{table*}[!t]
+\centering
+\caption{Test Classification (1,000 Patient-Clustered Bootstrap 95\% CIs) and Post-Hoc Calibration Summary Across Five Seeds.}
+\label{tab:cls_cal_summary}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}llcccccc@{}}
+\toprule
+Architecture & Setting / Method & AUROC (95\% CI) & Sens. & FNR & ECE & ACE & Brier \\
+\midrule
+\multirow{5}{*}{\texttt{DenseNet121}} & Bootstrap Overall (Std+CLAHE) & 0.7103 [0.6744, 0.7453] & 0.4546 & 0.5454 & -- & -- & -- \\
+ & Standard -- Uncalibrated & 0.7186 & 0.4751 & 0.5249 & 0.0344 & 0.0346 & 0.1545 \\
+ & Standard -- Temp.\ Scaling & 0.7186 & 0.4751 & 0.5249 & 0.0328 & 0.0358 & 0.1545 \\
+ & Standard -- Platt / Isotonic & 0.7186 / 0.7135 & 0.0029 / 0.0156 & 0.9971 / 0.9844 & 0.0176 / 0.0146 & 0.0192 / 0.0207 & 0.0919 / 0.0921 \\
+ & Standard -- 5-Seed Ensemble & 0.7499 & 0.4439 & 0.5561 & 0.0431 & 0.0431 & 0.1381 \\
+\midrule
+\multirow{5}{*}{\texttt{Swin-Tiny}} & Bootstrap Overall (Std+CLAHE) & 0.7098 [0.6738, 0.7450] & 0.5146 & 0.4854 & -- & -- & -- \\
+ & Standard -- Uncalibrated & 0.7100 & 0.5512 & 0.4488 & 0.0882 & 0.0918 & 0.1894 \\
+ & Standard -- Temp.\ / Group TS & 0.7100 / 0.7126 & 0.5512 & 0.4488 & 0.0829 / 0.0784 & 0.0849 / 0.0815 & 0.1878 / 0.1873 \\
+ & Standard -- Platt / Isotonic & 0.7100 / 0.7011 & 0.0010 / 0.0078 & 0.9990 / 0.9922 & 0.0161 / 0.0192 & 0.0229 / 0.0243 & 0.0925 / 0.0936 \\
+ & Standard -- 5-Seed Ensemble & 0.7482 & 0.5902 & 0.4098 & 0.0782 & 0.0835 & 0.1756 \\
+\midrule
+\multirow{4}{*}{\texttt{ResNet50}} & Bootstrap Overall (Std+CLAHE) & 0.6810 [0.6469, 0.7160] & 0.4922 & 0.5078 & -- & -- & -- \\
+ & Standard -- Uncalibrated / TS & 0.6872 / 0.6872 & 0.5727 & 0.4273 & 0.0701 / 0.0535 & 0.0758 / 0.0614 & 0.1990 / 0.1965 \\
+ & Standard -- Platt / Isotonic & 0.6872 / 0.6838 & 0.0000 / 0.0039 & 1.0000 / 0.9961 & 0.0195 / 0.0179 & 0.0201 / 0.0191 & 0.0940 / 0.0943 \\
+ & Standard -- 5-Seed Ensemble & 0.7065 & 0.5415 & 0.4585 & 0.0398 & 0.0447 & 0.1862 \\
+\midrule
+\multirow{3}{*}{\texttt{ConvNeXt-Tiny}} & Bootstrap Overall (Std+CLAHE) & 0.6176 [0.5872, 0.6492] & 0.3366 & 0.6634 & -- & -- & -- \\
+ & Standard -- TS / Group TS & 0.6535 / 0.6448 & 0.5463 & 0.4537 & 0.1083 / 0.0901 & 0.1085 / 0.0936 & 0.1972 / 0.1981 \\
+ & Standard -- 5-Seed Ensemble & 0.6599 & 0.5512 & 0.4488 & 0.1170 & 0.1367 & 0.2001 \\
+\bottomrule
+\end{tabular}%
+}
+\end{table*}
+
+Clinical Threshold Warning After Recalibration: A critical empirical finding emerges in Table~\ref{tab:cls_cal_summary}. Because models are trained with positive-class loss weighting under a $2{:}1$ negative-to-positive ratio, uncalibrated and Temperature-Scaled predictions preserve an implicit $0.5$ operating threshold ($\mathrm{Sens.}=0.4117$--$0.5727$) while reducing ECE (e.g., $0.0701 \rightarrow 0.0535$ on \texttt{ResNet50}). Conversely, affine/non-parametric calibrators (\texttt{platt\_scaling}, \texttt{vector\_scaling}, \texttt{isotonic}) reduce ECE dramatically ($0.0099$--$0.0207$, Brier $0.0919$--$0.0983$) by shifting posterior probabilities down toward the true $\sim 33\%$ empirical base prevalence. Retaining an unadjusted $0.5$ clinical cutoff after prevalence recalibration collapses sensitivity near zero ($\mathrm{FNR}\ge 0.9844$), underscoring that probability recalibration must always be paired with decision-threshold re-optimization. Reliability curves and deferral risk--coverage trajectories are shown in Figs.~\ref{fig:cal} and~\ref{fig:def}.
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=\columnwidth]{figures/fig01_calibration_reliability.pdf}
+    \caption{Expected Calibration Error (ECE) and test reliability diagrams across architectures and post-hoc calibration schemes.}
+    \label{fig:cal}
+\end{figure}
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=\columnwidth]{figures/fig06_deferral_curves.pdf}
+    \caption{Selective prediction trade-offs across coverage levels for confidence, entropy, Monte Carlo Dropout, and Deep Ensemble uncertainty.}
+    \label{fig:def}
+\end{figure}
+
+\subsection{Explanation Faithfulness, Stability, Shortcuts, and Statistical Tests}
+Table~\ref{tab:xai_summary} reports causal faithfulness, stability, and border-shortcut reliance across explainers. Note that the cached \texttt{ResNet50} seed-$42$ evaluation bundle comprised the four CAM methods and random baseline, whereas \texttt{DenseNet121}, \texttt{Swin-Tiny}, and \texttt{ConvNeXt-Tiny} included \texttt{Integrated Gradients}.
+
+\begin{table*}[!t]
+\centering
+\caption{XAI Faithfulness (Deletion/Insertion AUC, MoRF--LeRF Gap), Noise Stability ($\rho$), and Border Attribution Share (Seed 42).}
+\label{tab:xai_summary}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}llccccc@{}}
+\toprule
+Architecture & XAI Method & Deletion AUC ($\downarrow$) & Insertion AUC ($\uparrow$) & MoRF--LeRF ($\uparrow$) & Stability $\rho$ ($\uparrow$) & Border Share ($\downarrow$) \\
+\midrule
+\multirow{4}{*}{\texttt{DenseNet121}} & \texttt{Grad-CAM} & 0.3735 & 0.5861 & 0.2137 & 0.5188 & 0.4240 \\
+ & \texttt{Grad-CAM++} & 0.4469 & 0.5308 & 0.0830 & 0.4191 & 0.0799 \\
+ & \texttt{Integrated Gradients} & 0.4042 & 0.4109 & 0.0067 & 0.5076 & 0.2888 \\
+ & \texttt{Random} Control & 0.4151 & 0.4277 & 0.0126 & -0.0073 & 0.3588 \\
+\midrule
+\multirow{4}{*}{\texttt{Swin-Tiny}} & \texttt{Grad-CAM} & 0.2758 & 0.4912 & 0.1917 & 0.9073 & 0.4028 \\
+ & \texttt{Grad-CAM++} & 0.2861 & 0.4592 & 0.1493 & 0.4472 & 0.2369 \\
+ & \texttt{Integrated Gradients} & 0.2676 & 0.3433 & 0.0757 & 0.8236 & 0.2809 \\
+ & \texttt{Random} Control & 0.3143 & 0.2899 & -0.0244 & -0.0073 & 0.3588 \\
+\midrule
+\multirow{3}{*}{\texttt{ResNet50}} & \texttt{Grad-CAM} & 0.4794 & 0.5586 & 0.0824 & 0.3974 & 0.1186 \\
+ & \texttt{Grad-CAM++} & 0.5247 & 0.5167 & -0.0079 & 0.7661 & 0.1315 \\
+ & \texttt{Random} Control & 0.5038 & 0.4860 & -0.0178 & -0.0172 & 0.3628 \\
+\midrule
+\multirow{3}{*}{\texttt{ConvNeXt-Tiny}} & \texttt{Grad-CAM} & 0.4684 & 0.4651 & -0.0035 & 0.9998 & 0.5512 \\
+ & \texttt{Integrated Gradients} & 0.4716 & 0.4627 & -0.0089 & 0.9945 & 0.2823 \\
+ & \texttt{Random} Control & 0.4669 & 0.4668 & -0.0001 & -0.0073 & 0.3588 \\
+\bottomrule
+\end{tabular}%
+}
+\end{table*}
+
+Two architectural contrasts stand out:
+\begin{itemize}
+    \item Strongest Faithfulness on \texttt{DenseNet121} and \texttt{Swin-Tiny}: \texttt{Grad-CAM} achieves the largest positive MoRF--LeRF gap on \texttt{DenseNet121} ($0.2137$, Insertion $0.5861$) and strong causal contrast on \texttt{Swin-Tiny} ($0.1917$, Deletion $0.2758$, stability $\rho=0.9073$), while \texttt{Integrated Gradients} attains the lowest Deletion AUC overall ($0.2676$ on \texttt{Swin-Tiny}).
+    \item Stability Without Faithfulness Illusion on \texttt{ConvNeXt-Tiny}: Despite near-perfect noise stability ($\rho=0.9945$--$0.9998$), \texttt{ConvNeXt-Tiny} produces near-random faithfulness ($\text{Deletion AUC}\approx 0.468$, $\text{MoRF--LeRF}\approx -0.003$) and heavy border concentration ($\text{border share}=0.5439$--$0.6011$), demonstrating that explanation stability alone does not imply causal validity. On all evaluated slices, NIH BBox pointing hit remained $0.0$ due to sparse bounding-box coverage among the sampled test subset.
+\end{itemize}
+Non-parametric statistical testing confirms significant differences across explainers: the paired Friedman omnibus test on Deletion AUC yields $\chi^2 = 35.01$ ($p = 1.498\times 10^{-6}$, $n=30$), and Holm--Bonferroni-adjusted Wilcoxon comparisons identify significant separation for \texttt{Grad-CAM} vs.\ \texttt{LayerCAM} ($p_{\mathrm{adj}}=0.000090$), \texttt{Grad-CAM} vs.\ \texttt{Grad-CAM++} ($p_{\mathrm{adj}}=0.000646$), \texttt{Grad-CAM} vs.\ \texttt{XGrad-CAM} ($p_{\mathrm{adj}}=0.001063$), \texttt{Integrated Gradients} vs.\ \texttt{LayerCAM} ($p_{\mathrm{adj}}=0.000171$), and \texttt{Integrated Gradients} vs.\ \texttt{XGrad-CAM} ($p_{\mathrm{adj}}=0.003116$). Visual XAI comparisons, Adebayo parameter randomization decay, and border shortcut analysis appear in Figs.~\mbox{\ref{fig:xai}--\ref{fig:short}}, with qualitative failure overlays shown in Fig.~\ref{fig:qual}.
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=\columnwidth]{figures/fig02_xai_faithfulness_stability.pdf}
+    \caption{Deletion AUC, Insertion AUC, and noise stability Spearman $\rho$ across explainers and backbones.}
+    \label{fig:xai}
+\end{figure}
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=\columnwidth]{figures/fig07_adebayo_sanity.pdf}
+    \caption{Adebayo cascading parameter randomization test measuring correlation decay against intact explanations.}
+    \label{fig:adebayo}
+\end{figure}
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=\columnwidth]{figures/fig05_shortcut_detection.pdf}
+    \caption{Border attribution mass share and border-occlusion logit shift quantifying spurious border shortcut reliance.}
+    \label{fig:short}
+\end{figure}
+
+\subsection{Intersectional Fairness and Distribution Shift Robustness}
+Table~\ref{tab:fairness_shift} exposes systematic demographic disparities and divergent cross-domain behavior across CNNs and Transformers (Figs.~\ref{fig:sub} and~\ref{fig:shift}). Across all four models, female radiographs receive higher discrimination than male radiographs (\texttt{DenseNet121}: $0.7630$ vs.\ $0.6852$; \texttt{Swin-Tiny}: $0.7385$ vs.\ $0.6777$; \texttt{ResNet50}: $0.7269$ vs.\ $0.6570$). Intersectional stratification amplifies these disparities: young male patients (\texttt{M\_0-17}) suffer severe underdiagnosis across every architecture (\texttt{Swin-Tiny} $\mathrm{FNR}=0.7500$, \texttt{ResNet50} $0.6786$, \texttt{DenseNet121} $0.6429$), while pediatric patients overall show elevated calibration error ($\mathrm{ECE}=0.1307$--$0.2103$).
+
+\begin{table*}[!t]
+\centering
+\caption{Intersectional Demographic Fairness ($\text{Sex} \times \text{Age}$) and Shift Robustness (Kermany External \& Severity-5 Corruptions).}
+\label{tab:fairness_shift}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+Architecture & AUROC (F / M) & Worst FNR Subgroup & NIH $\rightarrow$ Kermany AUROC & Kermany ECE & Blur Sev.5 AUROC & Noise Sev.5 AUROC \\
+\midrule
+\texttt{DenseNet121} & 0.7630 / 0.6852 & \texttt{F\_40-59} (0.6544) / \texttt{M\_0-17} (0.6429) & 0.7186 $\rightarrow$ 0.5896 & 0.2707 & 0.6187 & 0.5019 \\
+\texttt{Swin-Tiny} & 0.7385 / 0.6777 & \texttt{M\_0-17} (0.7500) & 0.7100 $\rightarrow$ 0.7581 & 0.1867 & 0.6653 & 0.5911 \\
+\texttt{ResNet50} & 0.7269 / 0.6570 & \texttt{M\_0-17} (0.6786) & 0.6872 $\rightarrow$ 0.6068 & 0.1339 & 0.5823 & 0.5096 \\
+\texttt{ConvNeXt-Tiny} & 0.7006 / 0.6248 & \texttt{M\_40-59} (0.6278) & 0.6535 $\rightarrow$ 0.7244 & 0.1148 & 0.6527 & 0.6522 \\
+\bottomrule
+\end{tabular}%
+}
+\end{table*}
+
+Under external pediatric domain shift (\texttt{NIH} $\rightarrow$ \texttt{Kermany}), classical CNNs experience steep ranking drops (\texttt{DenseNet121}: $0.7186 \rightarrow 0.5896$, ECE $0.0328 \rightarrow 0.2707$; \texttt{ResNet50}: $0.6872 \rightarrow 0.6068$), whereas \texttt{Swin-Tiny} maintains strong external ranking ($0.7581$) despite calibration drift ($\mathrm{ECE}=0.1867$). On NIH hard-negative non-pneumonia cases, AUROC is mathematically undefined (\texttt{NaN}) due to single-class negative labels, yet ECE rises sharply to $0.1131$--$0.2050$. Across severity-5 corruptions, \texttt{Swin-Tiny} retains superior contrast ($0.6802$), blur ($0.6653$), and resolution robustness ($0.6597$) relative to \texttt{DenseNet121} and \texttt{ResNet50}, whereas severe Gaussian noise degrades all backbones.
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=\columnwidth]{figures/fig03_subgroup_fairness.pdf}
+    \caption{Marginal and intersectional subgroup fairness disparities in AUROC, underdiagnosis rate (FNR), and ECE.}
+    \label{fig:sub}
+\end{figure}
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=\columnwidth]{figures/fig04_shift_and_corruptions.pdf}
+    \caption{Cross-dataset shift (\texttt{NIH} $\rightarrow$ \texttt{Kermany}) and corruption degradation curves at low and high severities.}
+    \label{fig:shift}
+\end{figure}
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=\columnwidth]{figures/fig08_qualitative_overlays.pdf}
+    \caption{Qualitative multi-XAI audit panel inspecting high-confidence false positives, underdiagnosed false negatives, true positives, and high-border-shortcut scans.}
+    \label{fig:qual}
+\end{figure}
+
+\FloatBarrier
+\section{Conclusion}
+We presented a unified, zero-leakage trustworthiness audit across 40 trained chest radiograph models spanning classical CNNs, modern depthwise ConvNets, and Vision Transformers. Our results establish that five-seed \texttt{DenseNet121} and \texttt{Swin-Tiny} ensembles achieve comparable top in-domain discrimination ($\mathrm{AUROC}\approx 0.75$), yet their reliability profiles diverge sharply: \texttt{DenseNet121} provides superior in-domain calibration ($\mathrm{ECE}=0.0328$) and \texttt{Grad-CAM} faithfulness ($\mathrm{MoRF\text{--}LeRF}=0.2137$), whereas \texttt{Swin-Tiny} generalizes substantially better under pediatric cross-hospital shift ($0.7581$ vs.\ $0.5896$) and severity-5 corruptions. Conversely, \texttt{ConvNeXt-Tiny} reveals how high explanation stability ($\rho\approx 0.999$) can mask unfaithful, border-dominated attributions, and intersectional audits uncover severe pediatric male underdiagnosis ($\mathrm{FNR}=0.6429$--$0.7500$). Clinical chest X-ray deployment therefore demands joint auditing of calibrated thresholds, causal explanations, subgroup equity, and domain-shift recalibration rather than single-metric validation.
+
+\section{Individual Contributions of Each Group Member}
+All four group members contributed collaboratively across project design, experimentation, and manuscript preparation, with primary responsibilities divided cleanly in Table~\ref{tab:contributions}:
+
+\begin{table}[H]
+\centering
+\caption{Concise Division of Project Responsibilities Among Group Members.}
+\label{tab:contributions}
+\begin{tabular}{@{}p{2.7cm}p{5.5cm}@{}}
+\toprule
+Group Member & Key Contributions \\
+\midrule
+Syeda Adiba Noshin & Multi-architecture model training, model evaluation, uncertainty calibration, ensemble and deferral analysis, and statistical significance testing. \\
+\midrule
+Tanvir Ahmed Sifat & Explainable AI (XAI) implementation, faithfulness and stability evaluation, shortcut auditing, sanity checks, and intersectional fairness analysis. \\
+\midrule
+A.F.M. Nafi & Data collection, deduplication, data preprocessing, and patient-level splitting. \\
+\midrule
+Proshanta Saha & Distribution shift testing, qualitative failure audit, clinical deployment conclusion, and IEEE paper writing and formatting. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\FloatBarrier
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+
+\end{document}
